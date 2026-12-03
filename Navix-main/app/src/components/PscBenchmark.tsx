@@ -106,8 +106,12 @@ function Donut({ title, note, data, colorOf, selected, onSelect }: { title: stri
 }
 
 /** Horizontal bars, one per value; each bar is split by risk rating. */
-function RiskBars({ title, note, data, split, selected, onSelect, code }: { title: string; note: string; data: [string, number][]; split: (v: string) => Record<string, number>; selected?: string; onSelect: (v: string) => void; code?: boolean }) {
+function RiskBars({ title, note, data, split, selected, onSelect, code, limit }: { title: string; note: string; data: [string, number][]; split: (v: string) => Record<string, number>; selected?: string; onSelect: (v: string) => void; code?: boolean; limit?: number }) {
+  const [all, setAll] = useState(false);
   const max = Math.max(1, ...data.map(x => x[1]));
+  // Long lists show the top `limit` rows (plus the selected one) until expanded.
+  const cut = !!limit && !all && data.length > limit;
+  const visible = cut ? data.filter(([v], i) => i < limit! || v === selected) : data;
   return <View style={[card(), { flexGrow: 1, flexBasis: 420, gap: 14 }]}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
       <View style={{ gap: 2 }}>
@@ -122,7 +126,7 @@ function RiskBars({ title, note, data, split, selected, onSelect, code }: { titl
       </View>
     </View>
     <View style={{ gap: 4 }}>
-      {data.map(([v, n]) => {
+      {visible.map(([v, n]) => {
         const on = selected === v, parts = split(v);
         return <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${v}, ${n} deficiencies`} onPress={() => onSelect(v)} style={({ hovered }: any) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5, paddingHorizontal: 6, borderRadius: 8, backgroundColor: on ? colors.infoBg : hovered ? colors.surfaceAlt : 'transparent', opacity: selected && !on ? 0.5 : 1 })}>
           <View style={{ width: code ? 200 : 150, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -137,6 +141,9 @@ function RiskBars({ title, note, data, split, selected, onSelect, code }: { titl
       })}
       {!data.length && <Text style={{ color: colors.muted }}>Nothing matches.</Text>}
     </View>
+    {limit && data.length > limit ? <Pressable accessibilityRole="button" onPress={() => setAll(a => !a)} style={{ alignSelf: 'flex-start', paddingHorizontal: 6 }}>
+      <Text style={{ color: colors.navy, fontSize: 13, fontWeight: '600' }}>{all ? 'Show top ' + limit : `Show all ${data.length}`}</Text>
+    </Pressable> : null}
   </View>;
 }
 
@@ -269,7 +276,7 @@ export function PscBenchmark() {
 
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
       <RiskBars title="Deficiencies by PSC category" note="Paris MoU deficiency codes · tap a bar to filter" data={categories} split={riskSplit(CATEGORY)} selected={filters[CATEGORY]} onSelect={v => choose(CATEGORY, v)} code />
-      <RiskBars title="Deficiencies by vessel" note="Tap a vessel to filter" data={vessels} split={riskSplit(VESSEL)} selected={filters[VESSEL]} onSelect={v => choose(VESSEL, v)} />
+      <RiskBars title="Deficiencies by vessel" note="Most deficiencies first · tap a vessel to filter" data={vessels} split={riskSplit(VESSEL)} selected={filters[VESSEL]} onSelect={v => choose(VESSEL, v)} limit={12} />
     </View>
 
     {/* Deficiency list */}
@@ -319,6 +326,6 @@ export function PscBenchmark() {
       </View>
     </View>
 
-    <Text style={{ color: colors.faint, fontSize: 12.5 }}>Source: Navium pre-PSC and condition inspection deficiency lists, coded to PSC deficiency categories. Counts are deficiencies raised, not PSC detention rates.</Text>
+    <Text style={{ color: colors.faint, fontSize: 12.5 }}>Source: Navium pre-PSC, condition and audit deficiency lists, coded to PSC deficiency categories. Counts are deficiencies raised, not PSC detention rates.</Text>
   </View>;
 }
