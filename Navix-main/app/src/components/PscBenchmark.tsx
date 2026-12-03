@@ -10,14 +10,13 @@ import { pscRows } from '@/lib/psc-summary';
 // Field indexes in pscRows[].fields
 const VESSEL = 0, CATEGORY = 1, RISK = 2, STATUS = 3, TYPE = 4, DATE = 5;
 const labels = ['Vessel', 'PSC category', 'Risk rating', 'Status', 'Inspection type', 'Inspection date'];
-const mainFilters = [VESSEL, CATEGORY, RISK, STATUS];
+const mainFilters = [CATEGORY, RISK, STATUS];
 const moreFilters = [TYPE];
 const PAGE = 20;
 const SANS = 'system-ui, -apple-system, Segoe UI, sans-serif';
 
 const RISK_ORDER = ['Detainable', 'High', 'Medium', 'Low'];
 const STATUS_ORDER = ['Completed', 'In Progress', 'Not Started', 'Waiting Spares', 'Need Office Support', 'Dry Dock Job', 'Not specified'];
-const OPEN = (status: string) => status !== 'Completed';
 
 // Colours are read at render time so they follow the light / Bridge mode switch.
 const riskColor = (v: string) => ({ Detainable: colors.crit, High: colors.orange, Medium: colors.brass, Low: colors.teal } as Record<string, string>)[v] ?? colors.faint;
@@ -112,7 +111,7 @@ function RiskBars({ title, note, data, split, selected, onSelect, code, limit }:
   // Long lists show the top `limit` rows (plus the selected one) until expanded.
   const cut = !!limit && !all && data.length > limit;
   const visible = cut ? data.filter(([v], i) => i < limit! || v === selected) : data;
-  return <View style={[card(), { flexGrow: 1, flexBasis: 420, gap: 14 }]}>
+  return <View style={[card(), { flexGrow: 2, flexBasis: 480, gap: 14 }]}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
       <View style={{ gap: 2 }}>
         <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '700' }}>{title}</Text>
@@ -193,13 +192,10 @@ export function PscBenchmark() {
   };
 
   const risks = chartData(RISK).sort(byOrder(RISK_ORDER));
-  const statuses = chartData(STATUS).sort(byOrder(STATUS_ORDER));
   const categories = chartData(CATEGORY);
-  const vessels = chartData(VESSEL);
   const vesselCount = count(rows, VESSEL).length;
   const inspections = new Set(rows.map(r => `${r.fields[VESSEL]}|${r.fields[DATE]}`)).size;
   const detainable = rows.filter(r => r.fields[RISK] === 'Detainable').length;
-  const open = rows.filter(r => OPEN(r.fields[STATUS])).length;
   const topCat = count(rows, CATEGORY)[0];
   const pages = Math.max(1, Math.ceil(total / PAGE));
   const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
@@ -221,7 +217,7 @@ export function PscBenchmark() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, zIndex: 50 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexGrow: 1, flexBasis: wide ? 200 : 0, height: 40, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line, borderRadius: 8, backgroundColor: colors.surface }}>
           <Icon name="search" size={16} color={colors.muted} />
-          <TextInput accessibilityLabel="Search deficiencies" placeholder="Search deficiencies, vessel, action..." placeholderTextColor={colors.muted} value={query} onChangeText={(v: string) => { setQuery(v); setPage(0); }} style={{ flex: 1, height: '100%', color: colors.ink, fontSize: 14, outlineStyle: 'none' } as any} />
+          <TextInput accessibilityLabel="Search deficiencies" placeholder="Search deficiencies, action..." placeholderTextColor={colors.muted} value={query} onChangeText={(v: string) => { setQuery(v); setPage(0); }} style={{ flex: 1, height: '100%', color: colors.ink, fontSize: 14, outlineStyle: 'none' } as any} />
           {query !== '' && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => { setQuery(''); setPage(0); }}><Icon name="close" size={16} color={colors.muted} /></Pressable>}
         </View>
         {wide ? null : resetBtn}
@@ -261,22 +257,35 @@ export function PscBenchmark() {
     </View>
 
     {/* Headline numbers */}
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-      <Stat icon="docs" tint={colors.navy} label="Deficiencies" value={total.toLocaleString()} note={`${vesselCount} vessel${vesselCount === 1 ? '' : 's'} · ${inspections} inspection${inspections === 1 ? '' : 's'}`} />
-      <Stat icon="vetting" tint={colors.crit} label="Detainable" value={String(detainable)} note={`${pct(detainable, total)}% of deficiencies`} />
-      <Stat icon="jobs" tint={colors.brass} label="Still open" value={String(open)} note={`${pct(open, total)}% not yet completed`} />
-      <Stat icon="search" tint={colors.violet} label="Top PSC category" value={topCat ? catName(topCat[0]) : '—'} note={topCat ? `${topCat[1]} deficiencies · ${pct(topCat[1], total)}%` : '—'} />
-    </View>
+<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+  <Stat
+    icon="docs"
+    tint={colors.navy}
+    label="Deficiencies"
+    value={total.toLocaleString()}
+    note={`${vesselCount} vessel${vesselCount === 1 ? '' : 's'} · ${inspections} inspection${inspections === 1 ? '' : 's'}`}
+  />
+  <Stat
+    icon="vetting"
+    tint={colors.crit}
+    label="Detainable"
+    value={String(detainable)}
+    note={`${pct(detainable, total)}% of deficiencies`}
+  />
+  
+  <Stat
+    icon="search"
+    tint={colors.violet}
+    label="Top PSC category"
+    value={topCat ? catName(topCat[0]) : '—'}
+    note={topCat ? `${topCat[1]} deficiencies · ${pct(topCat[1], total)}%` : '—'}
+  />
+</View>
 
     {/* Distributions */}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
       <Donut title="Risk rating" note="How serious each deficiency was rated" data={risks} colorOf={riskColor} selected={filters[RISK]} onSelect={v => choose(RISK, v)} />
-      <Donut title="Close-out status" note="Where each deficiency stands" data={statuses} colorOf={statusColor} selected={filters[STATUS]} onSelect={v => choose(STATUS, v)} />
-    </View>
-
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-      <RiskBars title="Deficiencies by PSC category" note="Paris MoU deficiency codes · tap a bar to filter" data={categories} split={riskSplit(CATEGORY)} selected={filters[CATEGORY]} onSelect={v => choose(CATEGORY, v)} code />
-      <RiskBars title="Deficiencies by vessel" note="Most deficiencies first · tap a vessel to filter" data={vessels} split={riskSplit(VESSEL)} selected={filters[VESSEL]} onSelect={v => choose(VESSEL, v)} limit={12} />
+      <RiskBars title="Deficiencies by PSC category" note="Tap a bar to filter" data={categories} split={riskSplit(CATEGORY)} selected={filters[CATEGORY]} onSelect={v => choose(CATEGORY, v)} code />
     </View>
 
     {/* Deficiency list */}
