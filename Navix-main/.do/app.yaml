@@ -1,0 +1,28 @@
+# DigitalOcean App Platform spec for the NavInspect web app (free static site).
+# Paste into Apps → navinspect → Settings → App Spec → Edit, or use it when creating the app.
+# The two Supabase values are public (they are built into the web app) and set in the
+# DigitalOcean dashboard; never put the Supabase secret / service-role key here.
+name: navinspect
+region: blr
+domains:
+  - domain: inspect.naviumship.com
+    type: PRIMARY
+static_sites:
+  - name: web
+    github:
+      repo: puneet6969-a11y/Navix
+      branch: main
+      deploy_on_push: true
+    source_dir: app
+    # export:web also narrows the web security policy to this Supabase project (scripts/web-csp.mjs).
+    build_command: npm ci && npm run export:web
+    output_dir: dist
+    # Expo Router serves every page from index.html (web output "single").
+    catchall_document: index.html
+    envs:
+      - key: EXPO_PUBLIC_SUPABASE_URL
+        scope: BUILD_TIME
+        value: "[Supabase project URL]"
+      - key: EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        scope: BUILD_TIME
+        value: "[Supabase publishable key]"
