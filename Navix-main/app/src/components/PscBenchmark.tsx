@@ -10,8 +10,8 @@ import { pscRows } from '@/lib/psc-summary';
 // Field indexes in pscRows[].fields
 const VESSEL = 0, CATEGORY = 1, RISK = 2, STATUS = 3, TYPE = 4, DATE = 5;
 const labels = ['Vessel', 'PSC category', 'Risk rating', 'Status', 'Inspection type', 'Inspection date'];
-const mainFilters = [CATEGORY, RISK, STATUS];
-const moreFilters = [TYPE];
+const mainFilters = [CATEGORY, RISK];
+const moreFilters: number[] = [];
 const PAGE = 20;
 const SANS = 'system-ui, -apple-system, Segoe UI, sans-serif';
 
@@ -52,14 +52,14 @@ function Stat({ icon, tint, label, value, note }: { icon: IconName; tint: string
     <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
       <Text style={{ color: colors.muted, fontSize: 12, fontWeight: '600' }}>{label}</Text>
       <Text numberOfLines={1} style={{ color: colors.ink, fontSize: 22, fontWeight: '800', letterSpacing: -0.4 }}>{value}</Text>
-      <Text numberOfLines={1} style={{ color: colors.faint, fontSize: 12 }}>{note}</Text>
+      {note ? (<Text numberOfLines={1} style={{ color: colors.faint, fontSize: 12 }}>{note}</Text>) : null}
     </View>
   </View>;
 }
 
 function Donut({ title, note, data, colorOf, selected, onSelect }: { title: string; note: string; data: [string, number][]; colorOf: (v: string) => string; selected?: string; onSelect: (v: string) => void }) {
   const sum = data.reduce((s, x) => s + x[1], 0);
-  const S = 116, R = 46, W = 14, c = 2 * Math.PI * R;
+  const S = 180, R = 72, W = 20, c = 2 * Math.PI * R;
   let offset = 0;
   // One press target over the ring; the slice is found from the angle of the press.
   const pick = (e: any) => {
@@ -70,12 +70,12 @@ function Donut({ title, note, data, colorOf, selected, onSelect }: { title: stri
     let acc = 0;
     for (const [v, n] of data) { acc += (n / sum) * 2 * Math.PI; if (a <= acc) { onSelect(v); return; } }
   };
-  return <View style={[card(), { flexGrow: 1, flexBasis: 320, gap: 16 }]}>
+  return <View style={[card(), { flexBasis: '100%', gap: 16 }]}>
     <View style={{ gap: 2 }}>
       <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '700' }}>{title}</Text>
       <Text style={{ color: colors.muted, fontSize: 12.5 }}>{note}</Text>
     </View>
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 56, rowGap: 24, paddingVertical: 4 }}>
       <Pressable accessible={false} onPress={pick} style={{ width: S, height: S, alignSelf: 'center' }}>
         <Svg width={S} height={S} viewBox={`0 0 ${S} ${S}`} pointerEvents="none">
           <Circle cx={S / 2} cy={S / 2} r={R} stroke={colors.surfaceAlt} strokeWidth={W} fill="none" />
@@ -83,11 +83,11 @@ function Donut({ title, note, data, colorOf, selected, onSelect }: { title: stri
             const len = sum ? (n / sum) * c : 0, gap = data.length > 1 ? 2.5 : 0, start = offset; offset += len;
             return <Circle key={v} cx={S / 2} cy={S / 2} r={R} fill="none" stroke={colorOf(v)} strokeOpacity={selected && selected !== v ? 0.25 : 1} strokeWidth={selected === v ? W + 4 : W} strokeDasharray={[Math.max(0, len - gap), c - Math.max(0, len - gap)]} strokeDashoffset={-start} transform={`rotate(-90 ${S / 2} ${S / 2})`} />;
           })}
-          <SvgText x={S / 2} y={S / 2 + 3} fill={colors.ink} fontSize={20} fontWeight="800" fontFamily={SANS} textAnchor="middle">{sum.toLocaleString()}</SvgText>
-          <SvgText x={S / 2} y={S / 2 + 18} fill={colors.muted} fontSize={10} fontFamily={SANS} textAnchor="middle">deficiencies</SvgText>
+          <SvgText x={S / 2} y={S / 2 + 4} fill={colors.ink} fontSize={28} fontWeight="800" fontFamily={SANS} textAnchor="middle">{sum.toLocaleString()}</SvgText>
+          <SvgText x={S / 2} y={S / 2 + 24} fill={colors.muted} fontSize={12} fontFamily={SANS} textAnchor="middle">deficiencies</SvgText>
         </Svg>
       </Pressable>
-      <View style={{ flex: 1, minWidth: 160, gap: 2 }}>
+      <View style={{ flexGrow: 1, flexBasis: 280, maxWidth: 640, gap: 6 }}>
         {data.map(([v, n]) => {
           const on = selected === v;
           return <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${title}: ${v}, ${n}`} onPress={() => onSelect(v)} style={({ hovered }: any) => ({ gap: 5, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 8, backgroundColor: on ? colors.infoBg : hovered ? colors.surfaceAlt : 'transparent', opacity: selected && !on ? 0.55 : 1 })}>
@@ -111,7 +111,7 @@ function RiskBars({ title, note, data, split, selected, onSelect, code, limit }:
   // Long lists show the top `limit` rows (plus the selected one) until expanded.
   const cut = !!limit && !all && data.length > limit;
   const visible = cut ? data.filter(([v], i) => i < limit! || v === selected) : data;
-  return <View style={[card(), { flexGrow: 2, flexBasis: 480, gap: 14 }]}>
+  return <View style={[card(), { flexBasis: '100%', gap: 14 }]}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
       <View style={{ gap: 2 }}>
         <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '700' }}>{title}</Text>
@@ -127,9 +127,9 @@ function RiskBars({ title, note, data, split, selected, onSelect, code, limit }:
     <View style={{ gap: 4 }}>
       {visible.map(([v, n]) => {
         const on = selected === v, parts = split(v);
-        return <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${v}, ${n} deficiencies`} onPress={() => onSelect(v)} style={({ hovered }: any) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5, paddingHorizontal: 6, borderRadius: 8, backgroundColor: on ? colors.infoBg : hovered ? colors.surfaceAlt : 'transparent', opacity: selected && !on ? 0.5 : 1 })}>
-          <View style={{ width: code ? 200 : 150, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            {code ? <Text style={{ fontFamily: mono.regular, fontSize: 12, color: colors.navy, width: 20 }}>{catCode(v)}</Text> : null}
+        return <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${v}, ${n} deficiencies`} onPress={() => onSelect(v)} style={({ hovered }: any) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, paddingHorizontal: 6, borderRadius: 8, backgroundColor: on ? colors.infoBg : hovered ? colors.surfaceAlt : 'transparent', opacity: selected && !on ? 0.5 : 1 })}>
+          <View style={{ width: code ? 250 : 150, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            {code ? <Text style={{ fontFamily: mono.regular, fontSize: 12, color: colors.navy, width: 22 }}>{catCode(v)}</Text> : null}
             <Text numberOfLines={1} style={{ flex: 1, color: colors.ink, fontSize: 13, fontWeight: on ? '700' : '500' }}>{code ? catName(v) : v}</Text>
           </View>
           <View style={{ flex: 1, height: 14, borderRadius: 4, backgroundColor: colors.surfaceAlt, overflow: 'hidden', flexDirection: 'row' }}>
@@ -158,7 +158,7 @@ export function PscBenchmark() {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
   const [openField, setOpenField] = useState<number | null>(null);
-  const [showMore, setShowMore] = useState(false);
+const showMore = false;
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [barW, setBarW] = useState(1200);
   const wide = barW >= 980, phone = barW < 520;
@@ -193,8 +193,6 @@ export function PscBenchmark() {
 
   const risks = chartData(RISK).sort(byOrder(RISK_ORDER));
   const categories = chartData(CATEGORY);
-  const vesselCount = count(rows, VESSEL).length;
-  const inspections = new Set(rows.map(r => `${r.fields[VESSEL]}|${r.fields[DATE]}`)).size;
   const detainable = rows.filter(r => r.fields[RISK] === 'Detainable').length;
   const topCat = count(rows, CATEGORY)[0];
   const pages = Math.max(1, Math.ceil(total / PAGE));
@@ -245,25 +243,24 @@ export function PscBenchmark() {
             </View>}
           </View>;
         })}
-        {(() => {
-          const n = moreFilters.filter(i => filters[i] !== undefined).length;
-          return <Pressable accessibilityRole="button" accessibilityState={{ expanded: showMore }} onPress={() => { setShowMore(s => !s); if (showMore && openField !== null && moreFilters.includes(openField)) setOpenField(null); }} accessibilityLabel={showMore ? 'Fewer filters' : 'More filters'} style={{ height: 40, width: wide ? 140 : 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: showMore || n ? colors.navy : colors.line, backgroundColor: colors.surface }}>
-            <Icon name="services" size={16} color={colors.ink} />
-            {wide ? <Text style={{ color: colors.ink, fontSize: 14, fontWeight: '500' }}>{showMore ? 'Fewer filters' : 'More filters'}{n ? ` (${n})` : ''}</Text> : n ? <View style={{ position: 'absolute', top: 4, right: 4, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.navy, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: colors.surface, fontSize: 10, fontWeight: '800' }}>{n}</Text></View> : null}
-          </Pressable>;
-        })()}
+        
         {wide ? resetBtn : null}
       </View>
     </View>
 
     {/* Headline numbers */}
-<View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+<View style={{
+  flexDirection: 'row',
+  flexWrap: 'wrap',
+  alignItems: 'stretch',
+  gap: 12
+}}>
   <Stat
     icon="docs"
     tint={colors.navy}
     label="Deficiencies"
     value={total.toLocaleString()}
-    note={`${vesselCount} vessel${vesselCount === 1 ? '' : 's'} · ${inspections} inspection${inspections === 1 ? '' : 's'}`}
+    note=""
   />
   <Stat
     icon="vetting"
