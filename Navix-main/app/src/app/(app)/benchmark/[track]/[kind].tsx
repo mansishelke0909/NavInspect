@@ -1,4 +1,5 @@
 import { SireBenchmark } from "@/components/SireBenchmark";
+import { PscBenchmark } from "@/components/PscBenchmark";
 import { useState } from "react";
 import { Text, View, Pressable } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
@@ -40,7 +41,7 @@ export default function BenchmarkCategoryScreen() {
           <Text style={{ color: colors.muted, fontSize: font.small }}>{profile.role === "admin" ? "Company inspection insights" : "Your authorised vessel inspection insights"}</Text>
         </View>
       </View>
-      {kind === "SI" ? (profile.role === "admin" ? <SireBenchmark /> : <Card><EmptyState title="SIRE data access pending" text="Company benchmark data requires approved client access and server-side permissions." /></Card>) : section ? <Card><EmptyState title="Data integration pending" text={section.pending} /></Card> : <Grid min={220}>
+      {kind === "SI" ? (profile.role === "admin" ? <SireBenchmark /> : <Card><EmptyState title="SIRE data access pending" text="Company benchmark data requires approved client access and server-side permissions." /></Card>) : kind === "PSC" ? (profile.role === "admin" ? <PscBenchmark /> : <Card><EmptyState title="PSC data access pending" text="Company benchmark data requires approved client access and server-side permissions." /></Card>) : section ? <Card><EmptyState title="Data integration pending" text={section.pending} /></Card> : <Grid min={220}>
         {SECTIONS.map(s => <Pressable key={s.title} accessibilityRole="button" accessibilityLabel={s.title} onPress={() => setActive(s.title)} style={({ pressed }) => [styles.card, { padding: space.lg, gap: 12, height: 220 }, pressed && styles.pressed]}>
           <View style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.infoBg, alignItems: "center", justifyContent: "center" }}><Icon name={s.icon} size={26} color={colors.navy} /></View>
           <Text style={{ color: colors.ink, fontSize: font.title, fontWeight: "700", minHeight: 44 }}>{s.title}</Text>
