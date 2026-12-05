@@ -54,7 +54,7 @@ export default function ProviderReview() {
           <VettingChip status={p.vetting_status} label={VETTING_LABEL[p.vetting_status]} />
         </View>
         <Text style={{ color: colors.muted }}>{who?.email}{who?.phone ? ` · ${who.phone}` : ""}{who?.whatsapp ? ` · WhatsApp ${who.whatsapp}` : ""}</Text>
-        <Body>{p.kind === "surveyor" ? "Surveyor" : p.kind === "service_provider" ? "Service provider" : "Type not given"}</Body>
+        <Body>{p.kind === "surveyor" ? "Inspector" : p.kind === "service_provider" ? "Service provider" : "Type not given"}</Body>
         <Body muted>{p.experience || "No experience written yet."}</Body>
         {p.vetting_reason ? <Callout tone="warn">Last message to provider: {p.vetting_reason}</Callout> : null}
       </Card>

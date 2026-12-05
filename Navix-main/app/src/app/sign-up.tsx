@@ -13,7 +13,7 @@ const PRIVACY_URL = "https://inspect.naviumship.com/privacy.html";
 type Choice = "client" | "provider";
 const CHOICES: { value: Choice; title: string; text: string }[] = [
   { value: "client", title: "Shipowner or manager", text: "Request inspections and services for your vessels." },
-  { value: "provider", title: "Surveyor or service provider", text: "Receive job offers after Navium approves your profile." },
+  { value: "provider", title: "Inspector or service provider", text: "Receive job offers after Navium approves your profile." },
 ];
 
 export default function SignUp() {
@@ -51,7 +51,7 @@ export default function SignUp() {
 
   return (
     <Screen>
-      <BrandPanel title="Create your NavInspect account" subtitle="One account for requesting inspections, or for receiving job offers as a surveyor or service provider." />
+      <BrandPanel title="Create your NavInspect account" subtitle="One account for requesting inspections, or for receiving job offers as an inspector or service provider." />
       <Text style={styles.label}>I am a</Text>
       <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
         {CHOICES.map(c => {

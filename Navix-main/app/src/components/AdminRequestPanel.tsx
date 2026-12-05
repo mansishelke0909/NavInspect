@@ -149,7 +149,7 @@ function EnquiryPanel({ request, offers, onDone }: { request: RequestRow; offers
                 <Text style={{ fontWeight: "600", color: colors.ink, flexShrink: 1 }}>{m.full_name ?? "Unnamed provider"}</Text>
                 <Text style={{ color: colors.muted }}>{m.avg_rating != null ? `★ ${m.avg_rating} (${m.rating_count})` : "No ratings yet"}</Text>
               </View>
-              <Text style={{ color: colors.muted }}>{m.kind === "service_provider" ? "Service provider" : "Surveyor"} · {describeDistance(m)}</Text>
+              <Text style={{ color: colors.muted }}>{m.kind === "service_provider" ? "Service provider" : "Inspector"} · {describeDistance(m)}</Text>
               {m.missing_documents.length ? <Text style={{ color: colors.warn }}>Missing or expired by ETA: {m.missing_documents.join(", ")}</Text> : null}
               {asked ? <Text style={{ color: colors.info }}>Already asked · {REPLY_LABEL[m.offer_reply!]}</Text> : null}
             </View>

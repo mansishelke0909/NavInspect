@@ -5,7 +5,8 @@ import { Text, View, TextInput, Pressable, ScrollView, Platform } from 'react-na
 import Svg, { Circle, Text as SvgText } from 'react-native-svg';
 import { Icon, type IconName } from '@/components/icons';
 import { colors, mono } from '@/lib/theme';
-import { sireRows } from '@/lib/sire-summary';
+import { toSire, useBenchmarkData, type SireRow } from '@/lib/benchmark-data';
+import { BenchmarkState } from '@/components/BenchmarkState';
 
 const labels = ['Vessel segment','Question type','Chapter','CVIQ question','Response tool','SOC','NOC'];
 // Buckets left out of a chart's distribution (records stay in the list).
@@ -15,8 +16,8 @@ const moreFilters=[3,5,6];
 const PAGE=20;
 const SANS="system-ui, -apple-system, Segoe UI, sans-serif";
 const numSort=(x:string,y:string)=>{const a=x.split('.').map(Number),b=y.split('.').map(Number);for(let k=0;k<Math.max(a.length,b.length);k++){const d=(a[k]??-1)-(b[k]??-1);if(d)return d;}return 0;};
-const filterOptions=(i:number)=>{const s=new Set(sireRows.map(r=>r.fields[i]));(hiddenInChart[i]||[]).forEach(v=>s.delete(v));const a=[...s];return i===2||i===3?a.sort(numSort):a.sort((x,y)=>x==='Not specified'?1:y==='Not specified'?-1:x.localeCompare(y));};
-const ordered=[...sireRows].sort((a,b)=>numSort(a.fields[3],b.fields[3]));
+const optionsFor=(sireRows:SireRow[],i:number)=>{const s=new Set(sireRows.map(r=>r.fields[i]));(hiddenInChart[i]||[]).forEach(v=>s.delete(v));const a=[...s];return i===2||i===3?a.sort(numSort):a.sort((x,y)=>x==='Not specified'?1:y==='Not specified'?-1:x.localeCompare(y));};
+const orderRows=(sireRows:SireRow[])=>[...sireRows].sort((a,b)=>numSort(a.fields[3],b.fields[3]));
 const pal=()=>[colors.navy,colors.teal,colors.brass,colors.violet,colors.orange,colors.faint];
 const card={backgroundColor:colors.surface,borderWidth:1,borderColor:colors.line,borderRadius:12,padding:18};
 const pct=(n:number,d:number)=>d?Math.round(n/d*100):0;
@@ -72,7 +73,16 @@ function Chip({text,tint}:{text:string;tint?:string}) {
  </View>;
 }
 
+/** Loads the SIRE data from the report folder (benchmark-reports/SIRE), then draws the dashboard. */
 export function SireBenchmark() {
+ const {data,error,loading,reload}=useBenchmarkData('SIRE',toSire);
+ if(!data) return <BenchmarkState loading={loading} error={error} onRetry={reload}/>;
+ return <SireDashboard sireRows={data}/>;
+}
+
+function SireDashboard({sireRows}:{sireRows:SireRow[]}) {
+ const ordered=useMemo(()=>orderRows(sireRows),[sireRows]);
+ const filterOptions=(i:number)=>optionsFor(sireRows,i);
  const [filters,setFilters]=useState<Record<number,string>>({});
  const [query,setQuery]=useState('');
  const [page,setPage]=useState(0);
@@ -83,7 +93,7 @@ export function SireBenchmark() {
  const wide=barW>=980, phone=barW<520;
  // Rows matching the search and every filter except the one at index `skip` (charts ignore their own filter).
  const match=(skip:number)=>{const q=query.toLowerCase();return ordered.filter(r=>Object.entries(filters).every(([i,v])=>Number(i)===skip||r.fields[Number(i)]===v)&&(!q||[...r.fields,r.observation].join(' ').toLowerCase().includes(q)));};
- const rows=useMemo(()=>match(-1),[filters,query]);
+ const rows=useMemo(()=>match(-1),[filters,query,ordered]);
  const total=rows.length;
  const group=(i:number)=>{const m=new Map<string,number>();rows.forEach(r=>m.set(r.fields[i],(m.get(r.fields[i])||0)+1));return [...m.entries()].sort((a,b)=>b[1]-a[1]);};
  // A chart shows every value of its field (selected one highlighted), counted under the other filters.

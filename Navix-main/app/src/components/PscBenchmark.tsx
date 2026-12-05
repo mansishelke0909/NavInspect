@@ -5,7 +5,8 @@ import { Text, View, TextInput, Pressable, ScrollView, Platform } from 'react-na
 import Svg, { Circle, Text as SvgText } from 'react-native-svg';
 import { Icon, type IconName } from '@/components/icons';
 import { colors, mono } from '@/lib/theme';
-import { pscRows } from '@/lib/psc-summary';
+import { toPsc, useBenchmarkData, type PscRow } from '@/lib/benchmark-data';
+import { BenchmarkState } from '@/components/BenchmarkState';
 
 // Field indexes in pscRows[].fields
 const VESSEL = 0, CATEGORY = 1, RISK = 2, STATUS = 3, TYPE = 4, DATE = 5;
@@ -32,14 +33,14 @@ const fmtDate = (d: string) => {
   const t = new Date(d);
   return isNaN(t.getTime()) ? d : t.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
-const filterOptions = (i: number) => {
+const optionsFor = (pscRows: PscRow[], i: number) => {
   const a = [...new Set(pscRows.map(r => r.fields[i]))];
   if (i === RISK) return a.sort((x, y) => RISK_ORDER.indexOf(x) - RISK_ORDER.indexOf(y));
   if (i === STATUS) return a.sort((x, y) => STATUS_ORDER.indexOf(x) - STATUS_ORDER.indexOf(y));
   return a.sort();
 };
 // Most serious first, then by vessel and category.
-const ordered = [...pscRows].sort((a, b) =>
+const orderRows = (pscRows: PscRow[]) => [...pscRows].sort((a, b) =>
   RISK_ORDER.indexOf(a.fields[RISK]) - RISK_ORDER.indexOf(b.fields[RISK]) ||
   a.fields[VESSEL].localeCompare(b.fields[VESSEL]) ||
   a.fields[CATEGORY].localeCompare(b.fields[CATEGORY]));
@@ -153,7 +154,16 @@ function Chip({ text, tint }: { text: string; tint?: string }) {
   </View>;
 }
 
+/** Loads the PSC data from the report folder (benchmark-reports/PSC), then draws the dashboard. */
 export function PscBenchmark() {
+  const { data, error, loading, reload } = useBenchmarkData('PSC', toPsc);
+  if (!data) return <BenchmarkState loading={loading} error={error} onRetry={reload} />;
+  return <PscDashboard pscRows={data} />;
+}
+
+function PscDashboard({ pscRows }: { pscRows: PscRow[] }) {
+  const ordered = useMemo(() => orderRows(pscRows), [pscRows]);
+  const filterOptions = (i: number) => optionsFor(pscRows, i);
   const [filters, setFilters] = useState<Record<number, string>>({});
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -170,7 +180,7 @@ const showMore = false;
       Object.entries(filters).every(([i, v]) => Number(i) === skip || r.fields[Number(i)] === v) &&
       (!q || [...r.fields, r.deficiency, r.action].join(' ').toLowerCase().includes(q)));
   };
-  const rows = useMemo(() => match(-1), [filters, query]);
+  const rows = useMemo(() => match(-1), [filters, query, ordered]);
   const total = rows.length;
   const count = (list: typeof rows, i: number) => {
     const m = new Map<string, number>();
@@ -289,16 +299,13 @@ const showMore = false;
     <View style={[card(), { padding: 0, overflow: 'hidden' }]}>
       <View style={{ gap: 2, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 14, borderBottomWidth: 1, borderColor: colors.line }}>
         <Text style={{ color: colors.ink, fontSize: 16, fontWeight: '700' }}>Deficiencies</Text>
-        <Text style={{ color: colors.muted, fontSize: 12.5 }}>{total.toLocaleString()} matching · most serious first · tap a code to filter</Text>
+        <Text style={{ color: colors.muted, fontSize: 12.5 }}>{total.toLocaleString()} matching · most serious first</Text>
       </View>
       {shown.map((r, i) => {
         const id = `${page}-${i}`;
         const isOpen = !!expanded[id];
         const risk = r.fields[RISK], cat = r.fields[CATEGORY];
         return <View key={page * PAGE + i} style={{ flexDirection: 'row', gap: 16, paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, borderColor: colors.line, backgroundColor: i % 2 ? colors.surfaceAlt : 'transparent' }}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Filter by ${cat}`} onPress={() => choose(CATEGORY, cat)} style={({ hovered }: any) => ({ alignSelf: 'flex-start', minWidth: 44, alignItems: 'center', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 7, borderWidth: 1, borderColor: filters[CATEGORY] === cat ? colors.navy : colors.line, backgroundColor: hovered ? colors.infoBg : colors.surface })}>
-            <Text style={{ fontFamily: mono.regular, fontSize: 12.5, color: colors.navy }}>{catCode(cat)}</Text>
-          </Pressable>
           <View style={{ flex: 1, gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
               <Text selectable style={{ flex: 1, color: colors.ink, fontSize: 14.5, lineHeight: 22 }}>{r.deficiency || '—'}</Text>
@@ -312,12 +319,6 @@ const showMore = false;
               </Pressable>
               {isOpen ? <Text selectable style={{ color: colors.muted, fontSize: 13.5, lineHeight: 20, paddingLeft: 10, borderLeftWidth: 2, borderColor: colors.line }}>{r.action}</Text> : null}
             </View> : null}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              <Chip text={r.fields[VESSEL]} />
-              <Chip text={r.fields[STATUS]} tint={statusColor(r.fields[STATUS])} />
-              <Chip text={catName(cat)} />
-              <Chip text={`${r.fields[TYPE]} · ${fmtDate(r.fields[DATE])}`} />
-            </View>
           </View>
         </View>;
       })}

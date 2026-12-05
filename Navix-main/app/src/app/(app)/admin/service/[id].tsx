@@ -5,7 +5,7 @@ import { Body, Button, Callout, Card, Choice, ErrorText, Field, Heading, Loading
 import { documentSuggestions, parseAmount, parseDocumentList, parseHours, todayUtc, type ServiceRequirement } from "@/lib/checks";
 import { supabase } from "@/lib/supabase";
 import { colors, radius, space } from "@/lib/theme";
-import { CURRENCIES, type Currency, type RateRow, type ServiceTypeFull } from "@/lib/types";
+import { CURRENCIES, KIND_LABEL, type Currency, type ProviderKind, type RateRow, type ServiceTypeFull } from "@/lib/types";
 
 type RateText = Record<Currency, { client: string; provider: string }>;
 const blankRates = (): RateText => Object.fromEntries(CURRENCIES.map(c => [c, { client: "", provider: "" }])) as RateText;
@@ -16,6 +16,7 @@ export default function ServiceSettings() {
   const [loaded, setLoaded] = useState(false);
   const [name, setName] = useState("");
   const [active, setActive] = useState(true);
+  const [providerKind, setProviderKind] = useState<ProviderKind | null>(null); // null until migration 22 is applied
   const [docs, setDocs] = useState("");
   const [checklist, setChecklist] = useState("");
   const [hasChecklist, setHasChecklist] = useState(false);
@@ -39,6 +40,7 @@ export default function ServiceSettings() {
     const svc = s.data as ServiceTypeFull | null;
     if (svc) {
       setName(svc.name); setActive(svc.active); setDocs(svc.required_documents.join("\n"));
+      setProviderKind(svc.provider_kind ?? null);
       setHasChecklist(Array.isArray(svc.report_checklist)); setChecklist((svc.report_checklist ?? []).join("\n"));
       setHours({ reply: show(svc.reply_hours), approval: show(svc.approval_hours), review: show(svc.review_hours), report: show(svc.report_hours) });
       setHasReportHours(typeof svc.report_hours === "number");
@@ -73,6 +75,7 @@ export default function ServiceSettings() {
     const { error: se } = await supabase.from("service_types").update({
       name: name.trim().replace(/\s+/g, " "),
       active,
+      ...(providerKind ? { provider_kind: providerKind } : {}),
       required_documents: parseDocumentList(docs),
       ...(hasChecklist ? { report_checklist: parseDocumentList(checklist) } : {}),
       reply_hours: h.reply, approval_hours: h.approval, review_hours: h.review,
@@ -112,6 +115,13 @@ export default function ServiceSettings() {
           <Choice label="Offered" selected={active} onPress={() => setActive(true)} />
           <Choice label="Paused" selected={!active} onPress={() => setActive(false)} />
         </Row>
+        {providerKind ? (
+          <>
+            <Text style={styles.label}>Carried out by</Text>
+            <Row>{(["surveyor", "service_provider"] as const).map(k => <Choice key={k} label={k === "surveyor" ? "Inspectors" : "Service providers"} selected={providerKind === k} onPress={() => setProviderKind(k)} />)}</Row>
+            <Body muted>Only {KIND_LABEL[providerKind] === "Inspector" ? "inspectors" : "service providers"} can offer this service and receive its enquiries. Providers of the other type who ticked it before keep it until they edit their profile.</Body>
+          </>
+        ) : null}
       </Card>
 
       <SectionTitle>Documents a provider must upload</SectionTitle>

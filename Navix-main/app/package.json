@@ -38,7 +38,10 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
-    "export:web": "expo export --platform web && node scripts/web-csp.mjs"
+    "export:web": "expo export --platform web && node scripts/web-csp.mjs",
+    "benchmarks": "python scripts/build_benchmarks.py",
+    "benchmark-server": "node --env-file=.env server/benchmark-api.mjs",
+    "setup-benchmarks": "python -m pip install openpyxl pdfplumber python-docx"
   },
   "private": true
 }

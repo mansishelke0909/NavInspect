@@ -38,7 +38,8 @@ admin_sql(f"update public.profiles set role = 'admin' where id = '{U['admin']}'"
 admin_sql("update public.profiles set phone = '+65 0000 0000' where id = '%s'" % U["client"])
 admin_sql("update public.ports set is_major = true where code = 'BEANR'")
 admin_sql("update public.ports set is_major = false where code in ('NLRTM', 'NLVLI')")
-PSC = admin_sql("insert into public.service_types (name, reply_hours, approval_hours) values ('Pre PSC Inspection', 12, 24) returning id")
+PSC = admin_sql("insert into public.service_types (name, reply_hours, approval_hours) values ('Pre PSC Inspection', 12, 24) "
+              "on conflict (name) do update set reply_hours = 12, approval_hours = 24 returning id")  # migration 23 adds it
 OTHER = admin_sql("select id from public.service_types where name <> 'Pre PSC Inspection' order by name limit 1")
 setup = {  # key: (status, services, ports)
     "ok":        ("approved", [PSC],   ["NLRTM"]),

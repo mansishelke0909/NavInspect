@@ -30,7 +30,16 @@ export interface Port {
 export interface ServiceType {
   id: string;
   name: string;
+  /** Migration 22: who carries out the service; missing until it is applied (then treat as surveyor). */
+  provider_kind?: ProviderKind;
 }
+
+/** Provider types. The database keeps 'surveyor'; on screen it is Inspector (user's term, 4 Dec 2026). */
+export type ProviderKind = "surveyor" | "service_provider";
+export const KIND_LABEL: Record<ProviderKind, string> = { surveyor: "Inspector", service_provider: "Service provider" };
+export const kindLabel = (k: ProviderKind | null | undefined): string => (k ? KIND_LABEL[k] : "Type not given");
+/** The type that carries out a service; services from before migration 22 count as inspections. */
+export const serviceKind = (s: { provider_kind?: ProviderKind | null }): ProviderKind => s.provider_kind ?? "surveyor";
 
 export interface RequestRow {
   id: string;
@@ -94,6 +103,8 @@ export interface ServiceTypeFull {
   approval_hours: number | null;
   review_hours: number | null;
   active: boolean;
+  /** Migration 22: who carries out the service; missing until it is applied. */
+  provider_kind?: ProviderKind;
   /** Migration 14; missing until it is applied. */
   report_checklist?: string[];
   /** Migration 21: hours from disembarkation to the provider's report deadline; missing until it is applied. */
@@ -110,7 +121,7 @@ export interface RateRow {
 
 export interface ProviderRow {
   id: string;
-  kind: "surveyor" | "service_provider" | null;
+  kind: ProviderKind | null;
   experience: string | null;
   /** The experience text admin checked; the only one clients see (migration 19). */
   client_experience?: string | null;

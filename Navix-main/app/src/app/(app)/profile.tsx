@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { router } from "expo-router";
-import { Body, Button, Callout, Card, Choice, ErrorText, Field, Heading, NavCard, Row, Screen, SectionTitle } from "@/components/ui";
+import { Body, Button, Callout, Choice, ErrorText, Field, Heading, NavCard, Row, Screen } from "@/components/ui";
+import { EditButton, FieldGrid, FormActions, InfoGrid, InfoItem, Panel } from "@/components/ProfileParts";
 import { useThemeMode, type ThemeChoice } from "@/lib/theme-mode";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { whatsappProblem } from "@/lib/notify-format";
 import { newPasswordProblem, phoneProblem } from "@/lib/checks";
+import { kindLabel, type ProviderKind } from "@/lib/types";
 
-const ROLE_LABEL = { client: "Shipowner or manager", provider: "Surveyor or service provider", admin: "Navium admin" } as const;
+const ROLE_LABEL = { client: "Shipowner or manager", provider: "Inspector or service provider", admin: "Navium admin" } as const;
 
 export default function Profile() {
   const { profile, session, refreshProfile, signOut } = useAuth();
@@ -18,6 +20,16 @@ export default function Profile() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [kind, setKind] = useState<ProviderKind | null>(null);
+
+  // Providers see their own type (Inspector or Service provider) under the heading.
+  useEffect(() => {
+    if (profile?.role === "provider") {
+      supabase.from("providers").select("kind").eq("id", profile.id).maybeSingle()
+        .then(({ data }) => setKind((data as { kind: ProviderKind | null } | null)?.kind ?? null));
+    }
+  }, [profile?.id, profile?.role]);
 
   useEffect(() => {
     if (profile?.company_id) {
@@ -27,6 +39,11 @@ export default function Profile() {
   }, [profile?.company_id]);
 
   if (!profile) return null;
+
+  function startEdit() {
+    setFullName(profile!.full_name ?? ""); setPhone(profile!.phone ?? ""); setWhatsapp(profile!.whatsapp ?? "");
+    setError(null); setMessage(null); setEditing(true);
+  }
 
   async function save() {
     const problem = phoneProblem(phone) ?? whatsappProblem(whatsapp) ?? phoneProblem(whatsapp)
@@ -43,26 +60,44 @@ export default function Profile() {
     setBusy(false);
     if (e1 || e2) { setError((e1 ?? e2)!.message); return; }
     await refreshProfile();
+    setEditing(false);
     setMessage("Saved.");
   }
 
   return (
     <Screen>
       <Heading>My account</Heading>
-      <Body muted>{session?.user.email} · {ROLE_LABEL[profile.role]}</Body>
-      <Card>
-        <Field label="Full name" value={fullName} onChangeText={setFullName} autoComplete="name" />
-        {profile.role === "client" ? <Field label="Shipping company" value={company} onChangeText={setCompany} /> : null}
-        <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" inputMode="tel" hint="Include the country code, e.g. +65 6123 4567" />
-        <Field label="WhatsApp number" value={whatsapp} onChangeText={setWhatsapp} keyboardType="phone-pad" inputMode="tel" hint="With country code, e.g. +91 98765 43210. NavInspect can send job updates here." />
-        {error ? <ErrorText>{error}</ErrorText> : null}
-        {message ? <Callout>{message}</Callout> : null}
-        <Button label="Save" onPress={save} busy={busy} />
-      </Card>
+      <Body muted>{session?.user.email} · {profile.role === "provider" && kind ? kindLabel(kind) : ROLE_LABEL[profile.role]}</Body>
+      {message ? <Callout>{message}</Callout> : null}
+      {editing ? (
+        <Panel title="Edit your details" note="Phone and WhatsApp with the country code.">
+          <FieldGrid>
+            <Field label="Full name" value={fullName} onChangeText={setFullName} autoComplete="name" />
+            {profile.role === "client" ? <Field label="Shipping company" value={company} onChangeText={setCompany} /> : null}
+            <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" inputMode="tel" hint="e.g. +65 6123 4567" />
+            <Field label="WhatsApp number" value={whatsapp} onChangeText={setWhatsapp} keyboardType="phone-pad" inputMode="tel" hint="e.g. +91 98765 43210. NavInspect can send job updates here." />
+          </FieldGrid>
+          {error ? <ErrorText>{error}</ErrorText> : null}
+          <FormActions>
+            <Button label="Cancel" kind="plain" onPress={() => { setEditing(false); setError(null); }} disabled={busy} />
+            <Button label="Save details" onPress={save} busy={busy} />
+          </FormActions>
+        </Panel>
+      ) : (
+        <Panel title="Your details" action={<EditButton onPress={startEdit} />}>
+          <InfoGrid>
+            <InfoItem label="Full name" value={profile.full_name || "Not given"} muted={!profile.full_name} />
+            <InfoItem label="Sign-in email" value={session?.user.email ?? "—"} />
+            {profile.role === "client" ? <InfoItem label="Shipping company" value={company || "Not given"} muted={!company} /> : null}
+            <InfoItem label="Phone" value={profile.phone || "Not given"} fixed={!!profile.phone} muted={!profile.phone} />
+            <InfoItem label="WhatsApp" value={profile.whatsapp || "Not given"} fixed={!!profile.whatsapp} muted={!profile.whatsapp} />
+          </InfoGrid>
+        </Panel>
+      )}
       <NavCard icon="◔" title="Notifications" detail="Your notices, and how NavInspect reaches you: push, email, WhatsApp" onPress={() => router.push("/notifications")} />
       <Appearance />
       <ChangePassword />
-      <Button label="Sign out" kind="plain" onPress={signOut} />
+      <Panel title="Sign out" note="Sign out of NavInspect on this device." action={<EditButton label="Sign out" onPress={signOut} />} />
       {profile.role === "admin" ? null : <DeleteAccount />}
     </Screen>
   );
@@ -76,11 +111,9 @@ const THEME_CHOICES: { value: ThemeChoice; label: string }[] = [
 function Appearance() {
   const { choice, setChoice } = useThemeMode();
   return (
-    <Card>
-      <SectionTitle>Appearance</SectionTitle>
-      <Body muted>Bridge mode is a dark display, easier on the eyes at night and on deck.</Body>
+    <Panel title="Appearance" note="Bridge mode is a dark display, easier on the eyes at night and on deck.">
       <Row>{THEME_CHOICES.map(c => <Choice key={c.value} label={c.label} selected={choice === c.value} onPress={() => setChoice(c.value)} />)}</Row>
-    </Card>
+    </Panel>
   );
 }
 
@@ -105,24 +138,23 @@ function ChangePassword() {
 
   if (!open) {
     return (
-      <Card>
-        <SectionTitle>Password</SectionTitle>
+      <Panel title="Password" note="At least 10 characters, with letters and numbers." action={<EditButton label="Change" onPress={() => { setOpen(true); setDone(false); }} />}>
         {done ? <Callout>Password changed.</Callout> : null}
-        <Button label="Change password" kind="plain" onPress={() => { setOpen(true); setDone(false); }} />
-      </Card>
+      </Panel>
     );
   }
   return (
-    <Card>
-      <SectionTitle>Change password</SectionTitle>
-      <Field label="New password" value={password} onChangeText={setPassword} password autoComplete="new-password" hint="At least 10 characters, with letters and numbers" />
-      <Field label="New password again" value={confirm} onChangeText={setConfirm} password autoComplete="new-password" onSubmitEditing={save} />
+    <Panel title="Change password" note="At least 10 characters, with letters and numbers.">
+      <FieldGrid>
+        <Field label="New password" value={password} onChangeText={setPassword} password autoComplete="new-password" />
+        <Field label="New password again" value={confirm} onChangeText={setConfirm} password autoComplete="new-password" onSubmitEditing={save} />
+      </FieldGrid>
       {error ? <ErrorText>{error}</ErrorText> : null}
-      <Row>
-        <Button label="Save password" onPress={save} busy={busy} />
+      <FormActions>
         <Button label="Cancel" kind="plain" onPress={() => { setOpen(false); setError(null); }} disabled={busy} />
-      </Row>
-    </Card>
+        <Button label="Save password" onPress={save} busy={busy} />
+      </FormActions>
+    </Panel>
   );
 }
 
@@ -140,21 +172,18 @@ function DeleteAccount() {
   }
 
   return (
-    <Card>
-      <SectionTitle>Delete account</SectionTitle>
+    <Panel title="Delete account">
       <Body muted>Your sign-in, contact details, notices and notification choices are erased, and for providers the documents, services and ports covered. Navium keeps the records of finished jobs (requests, reports, ratings and invoice status) under the name "Deleted user". You cannot delete the account while a job is in progress.</Body>
       {error ? <ErrorText>{error}</ErrorText> : null}
-      {confirm ? (
-        <>
-          <Body>Delete your NavInspect account now? This cannot be undone.</Body>
-          <Row>
-            <Button label="Yes, delete my account" kind="danger" onPress={remove} busy={busy} />
+      {confirm ? <Body>Delete your NavInspect account now? This cannot be undone.</Body> : null}
+      <FormActions>
+        {confirm ? (
+          <>
             <Button label="Back" kind="plain" onPress={() => setConfirm(false)} disabled={busy} />
-          </Row>
-        </>
-      ) : (
-        <Button label="Delete my account" kind="danger" onPress={() => setConfirm(true)} />
-      )}
-    </Card>
+            <Button label="Yes, delete my account" kind="danger" onPress={remove} busy={busy} />
+          </>
+        ) : <Button label="Delete my account" kind="danger" onPress={() => setConfirm(true)} />}
+      </FormActions>
+    </Panel>
   );
 }

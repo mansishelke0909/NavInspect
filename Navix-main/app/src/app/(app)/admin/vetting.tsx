@@ -48,7 +48,7 @@ export default function Vetting() {
             </View>
             <VettingChip status={p.vetting_status} label={VETTING_LABEL[p.vetting_status]} />
           </View>
-          <Text style={{ color: colors.muted }}>{p.email}{p.kind ? ` · ${p.kind === "surveyor" ? "Surveyor" : "Service provider"}` : ""}</Text>
+          <Text style={{ color: colors.muted }}>{p.email}{p.kind ? ` · ${p.kind === "surveyor" ? "Inspector" : "Service provider"}` : ""}</Text>
           <Text style={{ color: colors.muted }}>{p.service_count} services · {p.port_count} ports · {p.document_count} documents</Text>
         </Tap>
       ))}</Grid> : <EmptyState title="Nobody here" text="No providers in this group." />}

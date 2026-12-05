@@ -9,11 +9,13 @@ import { feelDone } from "@/lib/haptics";
 import { formatLocal, listRequests } from "@/lib/requests";
 import { recentVessels, utcOffsetLabel } from "@/lib/stages";
 import { colors, space } from "@/lib/theme";
-import type { Port, ServiceType } from "@/lib/types";
+import { serviceKind, type Port, type ProviderKind, type ServiceType } from "@/lib/types";
 import { parseLocal, validateRequest, type DraftErrors, type RequestDraft } from "@/lib/validation";
 
 export default function NewRequest() {
   const [services, setServices] = useState<ServiceType[]>([]);
+  // Step 2 shows inspections or services, one group at a time.
+  const [kind, setKind] = useState<ProviderKind>("surveyor");
   const [port, setPort] = useState<Port | null>(null);
   const [draft, setDraft] = useState<Omit<RequestDraft, "portCode">>({ vesselName: "", imo: "", serviceTypeId: "", eta: "", etd: "", remarks: "", agent: "" });
   const [errors, setErrors] = useState<DraftErrors>({});
@@ -27,7 +29,7 @@ export default function NewRequest() {
   }, []);
 
   useEffect(() => {
-    supabase.from("service_types").select("id, name").eq("active", true).order("name")
+    supabase.from("service_types").select("*").eq("active", true).order("name")
       .then(({ data }) => setServices((data as ServiceType[]) ?? []));
   }, []);
 
@@ -95,8 +97,22 @@ export default function NewRequest() {
         </Panel>
 
         <Panel n={2} title="Inspection or service">
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }} accessibilityRole="radiogroup" accessibilityLabel="Inspection or service">
-            {services.map(x => <Choice key={x.id} label={x.name} selected={x.id === draft.serviceTypeId} onPress={() => set("serviceTypeId")(x.id)} />)}
+          <View style={{ flexDirection: "row", gap: space.sm, alignSelf: "flex-start", padding: 4, borderRadius: 999, borderWidth: 1, borderColor: colors.line }} accessibilityRole="tablist">
+            {(["surveyor", "service_provider"] as ProviderKind[]).map(k => (
+              <Choice key={k} role="tab" label={k === "surveyor" ? "Inspection" : "Service"} selected={kind === k}
+                onPress={() => {
+                  if (k === kind) return;
+                  setKind(k);
+                  // A choice from the other tab would be hidden, so it is cleared.
+                  const chosen = services.find(x => x.id === draft.serviceTypeId);
+                  if (chosen && serviceKind(chosen) !== k) set("serviceTypeId")("");
+                }} />
+            ))}
+          </View>
+          <Text style={styles.hint}>{kind === "surveyor" ? "Carried out by an inspector." : "Carried out by a service provider."}</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }} accessibilityRole="radiogroup" accessibilityLabel={kind === "surveyor" ? "Inspection" : "Service"}>
+            {services.filter(x => serviceKind(x) === kind).map(x => <Choice key={x.id} label={x.name} selected={x.id === draft.serviceTypeId} onPress={() => set("serviceTypeId")(x.id)} />)}
+            {services.length && !services.some(x => serviceKind(x) === kind) ? <Text style={styles.hint}>None offered yet.</Text> : null}
           </View>
           {errors.serviceTypeId ? <Text style={styles.error}>{errors.serviceTypeId}</Text> : null}
         </Panel>
@@ -104,7 +120,7 @@ export default function NewRequest() {
         <Panel n={3} title="Port call">
           <PortPicker value={port} onChange={setPort} error={errors.portCode} />
           <Field label="Agent (optional)" value={draft.agent} onChangeText={set("agent")} multiline maxLength={500}
-            placeholder="Agency name, contact person, phone or email" hint="The vessel's agent at the port of call. Shared with the surveyor once you approve them." error={errors.agent} />
+            placeholder="Agency name, contact person, phone or email" hint="The vessel's agent at the port of call. Shared with the inspector or service provider once you approve them." error={errors.agent} />
         </Panel>
 
         <Panel n={4} title="Schedule (port local time)">

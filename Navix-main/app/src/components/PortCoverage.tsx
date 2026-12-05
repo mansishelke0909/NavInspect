@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { EditButton } from "@/components/ProfileParts";
 import { Body, Button, Chip, Choice, ErrorText, Field, Row, styles } from "./ui";
 import { PortPicker } from "./PortPicker";
 import { addProviderPorts, loadCountryPorts, removeProviderCountry, removeProviderPorts } from "@/lib/ports";
@@ -17,6 +18,8 @@ const CHIPS = 10;        // ports listed per country in the summary
  */
 export function PortCoverage({ providerId, ports, onChange }: { providerId: string; ports: PortLite[]; onChange: (next: PortLite[]) => void }) {
   const [mode, setMode] = useState<"country" | "search">("country");
+  // The add-ports tools stay closed until asked for, except when no ports are set yet.
+  const [adding, setAdding] = useState(ports.length === 0);
   const [country, setCountry] = useState<CountryInfo | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +50,7 @@ export function PortCoverage({ providerId, ports, onChange }: { providerId: stri
   function openCountry(cc: string) {
     const info = countryInfo(cc);
     if (!info) return;
-    setMode("country"); setCountry(info);
+    setMode("country"); setCountry(info); setAdding(true);
   }
 
   return (
@@ -88,8 +91,12 @@ export function PortCoverage({ providerId, ports, onChange }: { providerId: stri
         </View>
       ) : <Body muted>No ports yet. Jobs are offered by the ports you cover, and nearby major ports.</Body>}
 
+      {adding ? (
       <View style={{ gap: space.sm, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space.md }}>
-        <Text style={styles.label}>Add ports</Text>
+        <View style={styles.row}>
+          <Text style={styles.label}>Add ports</Text>
+          {groups.length ? <EditButton label="Done" onPress={() => { setAdding(false); setCountry(null); }} /> : null}
+        </View>
         <Row>
           <Choice role="tab" label="By country" selected={mode === "country"} onPress={() => setMode("country")} />
           <Choice role="tab" label="Search all ports" selected={mode === "search"} onPress={() => setMode("search")} />
@@ -101,6 +108,11 @@ export function PortCoverage({ providerId, ports, onChange }: { providerId: stri
                 onAdd={add} onRemove={remove} onClear={() => removeCountry(country.code)} />
             : <CountryList groups={groups} onPick={setCountry} />}
       </View>
+      ) : (
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", borderTopWidth: 1, borderTopColor: colors.line, paddingTop: space.md }}>
+          <EditButton label="Add ports" onPress={() => setAdding(true)} />
+        </View>
+      )}
 
       {error ? <ErrorText>{error}</ErrorText> : null}
     </View>

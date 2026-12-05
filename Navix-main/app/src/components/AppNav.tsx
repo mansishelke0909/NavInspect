@@ -1,5 +1,5 @@
 // Moving around the app: a tab bar along the bottom on phones, a side menu on the web and tablets.
-// Which entries show depends on the role; counts sit beside the entries that need attention.
+// Which entries show depends on the role (providers have no Benchmark); counts sit beside the entries that need attention.
 import { useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { router, usePathname } from "expo-router";
@@ -29,7 +29,6 @@ const PHONE_TABS: Record<Role, Entry[]> = {
     { href: "/", label: "Jobs", icon: "jobs" },
     { href: "/provider/documents", label: "Documents", icon: "docs" },
     { href: "/notifications", label: "Alerts", icon: "bell", count: "unread" },
-    { href: "/benchmark", label: "Benchmark", icon: "benchmark" },
     { href: "/profile", label: "Account", icon: "user" },
   ],
   admin: [
@@ -56,7 +55,6 @@ const SIDE_MENU: Record<Role, Entry[]> = {
     { href: "/provider/documents", label: "Documents", icon: "docs" },
     { href: "/search", label: "Search", icon: "search" },
     { href: "/notifications", label: "Alerts", icon: "bell", count: "unread" },
-    { href: "/benchmark", label: "Benchmark", icon: "benchmark" },
     { href: "/profile", label: "My account", icon: "user" },
   ],
   admin: [

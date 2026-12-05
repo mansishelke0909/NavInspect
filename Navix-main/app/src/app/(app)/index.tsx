@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import { Text, View } from "react-native";
+import { Text, View, Pressable } from "react-native";
+import { Icon, type IconName } from "@/components/icons";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { Badge, Body, Button, Callout, Card, EmptyState, ErrorText, GlassStat, Grid, Hero, Loading, NavCard, ProgressBar, Row, Screen, SectionTitle, SkeletonCards, StatTile, styles, ToneLegend, useWide, VettingChip } from "@/components/ui";
 import { SearchButton } from "@/components/AppNav";
@@ -13,7 +14,6 @@ import { HeaderBrand } from "@/components/Brand";
 import { RequestCard } from "@/components/RequestCard";
 import { JobCard } from "@/components/JobCard";
 import { providerJobs, providerReportClocks, type JobClock, type ProviderJob } from "@/lib/jobs";
-import { myRating } from "@/lib/reports";
 import { useAuth } from "@/lib/auth";
 import { countRequests, listRequests } from "@/lib/requests";
 import { supabase } from "@/lib/supabase";
@@ -128,7 +128,7 @@ function AdminHome({ name }: { name: string | null }) {
         <>
           <SectionTitle>Manage</SectionTitle>
           <Grid min={240}>
-            <NavCard icon="✓" title="Provider vetting" detail="Approve surveyors and service providers" badge={toReview ? `${toReview} to review` : undefined} onPress={() => router.push("/admin/vetting")} />
+            <NavCard icon="✓" title="Provider vetting" detail="Approve inspectors and service providers" badge={toReview ? `${toReview} to review` : undefined} onPress={() => router.push("/admin/vetting")} />
             <NavCard icon="◎" title="Clients" detail="Registered clients: details, requests, delete" onPress={() => router.push("/admin/clients")} />
             <NavCard icon="≡" title="Services" detail="Documents, time limits, rate card" onPress={() => router.push("/admin/services")} />
             <NavCard icon="⚓" title="Major ports" detail="Mark major ports by country" onPress={() => router.push("/admin/ports")} />
@@ -152,80 +152,702 @@ function AdminHome({ name }: { name: string | null }) {
   );
 }
 
+
 function ProviderHome() {
   const { profile } = useAuth();
+  const wide = useWide();
+
   const [b, setB] = useState<ProviderBundle | null>(null);
   const [jobs, setJobs] = useState<ProviderJob[]>([]);
   const [jobsError, setJobsError] = useState<string | null>(null);
-  const [rating, setRating] = useState<{ avg_rating: number | null; rating_count: number } | null>(null);
   const [clocks, setClocks] = useState<Record<string, JobClock>>({});
+  const [selected, setSelected] = useState("enquiries");
+  const [showAll, setShowAll] = useState(false);
+  const [testNotice, setTestNotice] = useState(false);
+  const [selectedJob, setSelectedJob] = useState<string | null>(null);
+
   useFocusEffect(useCallback(() => {
-    if (profile) loadProvider(profile.id).then(setB);
-    providerJobs().then(r => { setJobs(r.data); setJobsError(r.error); });
-    providerReportClocks().then(r => setClocks(r.clocks));
-    myRating().then(setRating);
+    let live = true;
+
+    if (profile) {
+      loadProvider(profile.id).then(result => {
+        if (live) setB(result);
+      });
+    }
+
+    providerJobs().then(r => {
+      if (live) {
+        setJobs(r.data);
+        setJobsError(r.error);
+      }
+    });
+
+    providerReportClocks().then(r => {
+      if (live) setClocks(r.clocks);
+    });
+
+    return () => { live = false; };
   }, [profile]));
-  if (!b?.provider) return <Screen wide><SkeletonCards count={3} /></Screen>;
+
+  if (!b?.provider) {
+    return <Screen wide><SkeletonCards count={3} /></Screen>;
+  }
+
   const p = b.provider;
-  const gaps = documentGaps(b.services, b.offered, b.documents, todayUtc());
-  const steps = [
-    { done: Boolean(p.kind && p.experience), text: "Describe yourself and your experience" },
-    { done: b.offered.length > 0, text: "Choose the services you offer" },
-    { done: b.ports.length > 0, text: "Add the ports you cover" },
-    { done: b.offered.length > 0 && gaps.length === 0, text: "Upload the documents each service needs" },
-  ];
-  const doneSteps = steps.filter(s => s.done).length;
-  const status: Record<string, string> = {
-    pending: "Navium is reviewing your profile. You will receive job offers once it is approved.",
-    approved: "Your profile is approved. Job enquiries from Navium appear below; send your fee for each.",
-    rejected: "Navium did not approve your profile.",
-    more_info: "Navium needs more information before approving your profile.",
-  };
-  const needsReply = jobs.filter(j => j.my_status === "awaiting");
-  const active = jobs.filter(j => ["accepted", "nominated", "confirmed"].includes(j.my_status) && j.request_status !== "completed");
-  const past = jobs.filter(j => !needsReply.includes(j) && !active.includes(j));
-  const missingDocs = gaps.reduce((n, g) => n + g.missing.length + g.expired.length, 0);
   const first = firstName(profile?.full_name ?? null);
+
+  const gaps = documentGaps(
+    b.services,
+    b.offered,
+    b.documents,
+    todayUtc()
+  );
+
+  const missingDocs = gaps.reduce(
+    (n, g) => n + g.missing.length + g.expired.length,
+    0
+  );
+
+  const quoted = jobs.filter(j => j.reply === "accepted");
+
+  const needsReply = jobs.filter(
+    j => j.my_status === "awaiting"
+  );
+
+  const orders = jobs.filter(
+    j => j.my_status === "confirmed"
+  );
+
+  const completed = orders.filter(
+    j => j.request_status === "completed"
+  );
+
+  const inProgress = orders.filter(
+    j => !["completed", "cancelled", "closed"].includes(
+      j.request_status
+    )
+  );
+
+  const awaitingApproval = jobs.filter(
+    j => j.my_status === "nominated"
+  );
+
+  const groups: Record<string, ProviderJob[]> = {
+    enquiries: jobs,
+    quoted,
+    pending: needsReply,
+    orders,
+    completed,
+    progress: inProgress,
+    approval: awaitingApproval,
+  };
+
+  const tiles: {
+    key: string;
+    label: string;
+    value: string | number;
+    icon: IconName;
+  }[] = [
+    {
+      key: "enquiries",
+      label: "Enquiries",
+      value: jobs.length,
+      icon: "requests",
+    },
+    {
+      key: "quoted",
+      label: "Quoted enquiries",
+      value: quoted.length,
+      icon: "docs",
+    },
+    {
+      key: "pending",
+      label: "Enquiries to quote",
+      value: needsReply.length,
+      icon: "services",
+    },
+    {
+      key: "orders",
+      label: "Orders",
+      value: orders.length,
+      icon: "jobs",
+    },
+    {
+      key: "completed",
+      label: "Completed orders",
+      value: completed.length,
+      icon: "vetting",
+    },
+    {
+      key: "progress",
+      label: "Orders in progress",
+      value: inProgress.length,
+      icon: "jobs",
+    },
+    {
+      key: "approval",
+      label: "Awaiting client approval",
+      value: awaitingApproval.length,
+      icon: "docs",
+    },
+    {
+      key: "test",
+      label: "Online Test",
+      value: "Start Test",
+      icon: "vetting",
+    },
+  ];
+
+  const filtered = groups[selected] ?? jobs;
+
+  const sorted = [...filtered].sort(
+    (a, b) =>
+      (b.eta_local ?? "").localeCompare(a.eta_local ?? "")
+  );
+
+  const visible = showAll ? sorted : sorted.slice(0, 5);
+
+  const panel = {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    padding: 20,
+  };
+
+  const startTest = () => {
+    setTestNotice(true);
+  };
+
+  const formatDate = (value: string) => {
+    if (!value) return "—";
+
+    const date = new Date(value);
+
+    return isNaN(date.getTime())
+      ? value
+      : date.toLocaleDateString("en-GB");
+  };
+
+  const jobStatus = (j: ProviderJob) => {
+    if (j.request_status === "completed") return "Completed";
+
+    switch (j.my_status) {
+      case "awaiting": return "To quote";
+      case "accepted": return "Quoted";
+      case "nominated": return "Awaiting approval";
+      case "confirmed": return "Confirmed";
+      case "declined": return "Declined";
+      case "expired": return "Expired";
+      case "not_selected": return "Not selected";
+      case "cancelled": return "Cancelled";
+      default: return j.my_status;
+    }
+  };
+
+  const statusTint = (j: ProviderJob) => {
+    if (j.request_status === "completed") return colors.good;
+
+    if (j.my_status === "confirmed") return colors.good;
+
+    if (
+      j.my_status === "awaiting" ||
+      j.my_status === "nominated"
+    ) return colors.brass;
+
+    if (
+      j.my_status === "declined" ||
+      j.my_status === "cancelled"
+    ) return colors.crit;
+
+    return colors.navy;
+  };
+
+
   return (
     <Screen wide>
-      <Hero eyebrow={today()} title={first ? `Hello, ${first}` : "Jobs"} subtitle={status[p.vetting_status]}
-        right={<VettingChip status={p.vetting_status} label={VETTING_LABEL[p.vetting_status]} />}>
-        <Row>
-          <GlassStat label="Fee needed" value={needsReply.length} tone={needsReply.length ? "warn" : "info"} hint="Job enquiries" />
-          <GlassStat label="Active jobs" value={active.length} tone="info" hint="Fee sent and confirmed" />
-          <GlassStat label="Rating" value={rating?.rating_count ? `★ ${rating.avg_rating}` : "–"} tone="brass"
-            hint={rating?.rating_count ? `From ${rating.rating_count} job${rating.rating_count === 1 ? "" : "s"}` : "No ratings yet"} />
-          <GlassStat label="Documents" value={missingDocs || "✓"} tone={missingDocs ? "bad" : "good"} hint={missingDocs ? "Missing or expired" : "All in order"} />
-        </Row>
-      </Hero>
-      {p.vetting_reason ? <Callout tone="warn">From Navium: {p.vetting_reason}</Callout> : null}
-      {jobsError ? <ErrorText>{jobsError}</ErrorText> : null}
-      {needsReply.length ? <><SectionTitle>Send your fee</SectionTitle><Grid min={320}>{needsReply.map(j => <JobCard key={j.offer_id} job={j} />)}</Grid></> : null}
-      {active.length ? <><SectionTitle>Fee sent and confirmed</SectionTitle><ToneLegend tones={["client", "navium", "confirmed", "onboard", "report", "alert", "done"]} /><Grid min={320}>{active.map(j => <JobCard key={j.offer_id} job={j} clock={clocks[j.request_id]} />)}</Grid></> : null}
-      {!jobs.length && p.vetting_status === "approved" ? <EmptyState title="No job enquiries yet" text="Navium asks for your fee on jobs at the ports you cover, and within 1,000 nm of any major port you cover." /> : null}
-      <SectionTitle>Your profile</SectionTitle>
-      <Grid min={300}>
-        <Card>
-          <View style={styles.row}>
-            <Text style={styles.label}>Profile set-up</Text>
-            <Text style={{ color: colors.muted, fontWeight: "700" }}>{doneSteps} of {steps.length}</Text>
+
+      {/* Welcome header */}
+
+      <View style={{
+        ...panel,
+        padding: wide ? 28 : 20,
+        flexDirection: wide ? "row" : "column",
+        alignItems: wide ? "center" : "stretch",
+        justifyContent: "space-between",
+        gap: 20,
+      }}>
+
+        <View style={{ flex: 1, gap: 6 }}>
+
+          <Text style={{
+            color: colors.navy,
+            fontSize: 12,
+            fontWeight: "800",
+            letterSpacing: 1,
+          }}>
+            {p.kind === "surveyor" ? "INSPECTOR DASHBOARD" : p.kind === "service_provider" ? "SERVICE PROVIDER DASHBOARD" : "PROVIDER DASHBOARD"}
+          </Text>
+
+          <Text style={{
+            color: colors.navy,
+            fontSize: wide ? 30 : 24,
+            fontWeight: "800",
+            letterSpacing: -0.3,
+          }}>
+            {first ? `Hi ${first}, welcome back` : "Welcome back"}
+          </Text>
+
+          <Text style={{
+            color: colors.muted,
+            fontSize: 15,
+          }}>
+            Manage your enquiries, inspections and professional profile.
+          </Text>
+
+          <View style={{ alignSelf: "flex-start", marginTop: 4 }}>
+            <VettingChip
+              status={p.vetting_status}
+              label={VETTING_LABEL[p.vetting_status]}
+            />
           </View>
-          <ProgressBar value={doneSteps / steps.length} />
-          <View style={{ gap: space.sm, marginTop: space.xs }}>
-            {steps.map(s => (
-              <View key={s.text} style={{ flexDirection: "row", gap: space.sm, alignItems: "center" }}>
-                <Badge text={s.done ? "✓" : "·"} size={22} fg={s.done ? colors.good : colors.faint} bg={s.done ? colors.goodBg : colors.bg} />
-                <Body muted={!s.done}>{s.text}</Body>
-              </View>
-            ))}
-          </View>
-        </Card>
-        <View style={{ gap: space.md }}>
-          <NavCard icon="☺" title="My profile" detail="Experience, services and ports" onPress={() => router.push("/provider/profile")} />
-          <NavCard icon="▤" title="Documents" detail={gaps.length ? `${missingDocs} required documents missing or expired` : "CV and certificates"} onPress={() => router.push("/provider/documents")} />
+
         </View>
+
+        <View style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 12,
+        }}>
+          <Button
+            label="Update profile"
+            onPress={() => router.push("/provider/profile")}
+          />
+
+          <Button
+            label="Take test"
+            kind="plain"
+            onPress={startTest}
+          />
+        </View>
+
+      </View>
+
+      {testNotice ? (
+        <Callout tone="warn">
+          Online Test is not available yet.
+        </Callout>
+      ) : null}
+
+      {p.vetting_reason ? (
+        <Callout tone="warn">
+          From Navium: {p.vetting_reason}
+        </Callout>
+      ) : null}
+
+      {jobsError ? <ErrorText>{jobsError}</ErrorText> : null}
+
+      {/* Eight dashboard cards */}
+
+      {[tiles.slice(0, 4), tiles.slice(4, 8)].map(
+        (group, rowIndex) => (
+          <View key={rowIndex} style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            gap: 14,
+          }}>
+
+            {group.map(tile => {
+              const active = selected === tile.key;
+
+              return (
+                <Pressable
+                  key={tile.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => {
+                    if (tile.key === "test") {
+                      startTest();
+                    } else {
+                      setSelectedJob(null);
+                      setSelected(tile.key);
+                      setShowAll(false);
+                    }
+                  }}
+                  style={({ pressed }) => ({
+                    flex: wide ? 1 : undefined,
+                    flexGrow: 1,
+                    flexBasis: wide ? 0 : "45%",
+                    minWidth: 0,
+                    minHeight: 112,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 16,
+                    padding: 20,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: active
+                      ? colors.navy
+                      : colors.line,
+                    backgroundColor: active
+                      ? colors.infoBg
+                      : colors.surface,
+                    opacity: pressed ? 0.8 : 1,
+                  })}
+                >
+
+                  <View style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: 12,
+                    backgroundColor: active ? colors.surface : colors.infoBg,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}>
+                    <Icon
+                      name={tile.icon}
+                      size={24}
+                      color={colors.navy}
+                    />
+                  </View>
+
+                  <View style={{ flex: 1, gap: 4 }}>
+
+                    <Text numberOfLines={1} style={{
+                      color: colors.ink,
+                      fontSize: 15,
+                      fontWeight: "600",
+                    }}>
+                      {tile.label}
+                    </Text>
+
+                    <Text style={{
+                      color: tile.key === "test" ? colors.navy : colors.ink,
+                      fontSize: tile.key === "test" ? 24 : 34,
+                      fontWeight: "800",
+                      letterSpacing: -0.5,
+                    }}>
+                      {tile.value}
+                    </Text>
+
+                  </View>
+
+                </Pressable>
+              );
+            })}
+
+          </View>
+        )
+      )}
+
+      {/* Latest enquiries and contact support */}
+
+      <View style={{
+        flexDirection: wide ? "row" : "column",
+        alignItems: "flex-start",
+        gap: 20,
+      }}>
+
+        <View style={{
+          ...panel,
+          flex: wide ? 2.2 : undefined,
+          width: wide ? undefined : "100%",
+          minWidth: 0,
+          gap: 16,
+        }}>
+
+          <View style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
+          }}>
+
+            <Text style={{
+              color: colors.navy,
+              fontSize: 22,
+              fontWeight: "800",
+              flex: 1,
+            }}>
+              {selected === "enquiries"
+                ? "Latest enquiries"
+                : tiles.find(t => t.key === selected)?.label}
+            </Text>
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setShowAll(v => !v)}
+            >
+              <Text style={{
+                color: colors.navy,
+                fontSize: 14,
+                fontWeight: "700",
+              }}>
+                {showAll ? "Show less" : "View all →"}
+              </Text>
+            </Pressable>
+
+          </View>
+
+          {wide ? (
+            <View style={{
+              flexDirection: "row",
+              gap: 10,
+              borderTopWidth: 1,
+              borderBottomWidth: 1,
+              borderColor: colors.line,
+              paddingVertical: 14,
+            }}>
+
+              {[
+                ["ENQUIRY", 1.6],
+                ["VESSEL", 1],
+                ["PORT", 1],
+                ["TENTATIVE DATE", 1],
+                ["STATUS", 1],
+                ["", 0.55],
+              ].map(([label, flex], i) => (
+                <Text key={i} style={{
+                  flex: Number(flex),
+                  color: colors.muted,
+                  fontSize: 12,
+                  fontWeight: "700",
+                  letterSpacing: 0.6,
+                }}>
+                  {label}
+                </Text>
+              ))}
+
+            </View>
+          ) : null}
+
+          {visible.map(j => wide ? (
+
+            <View key={j.offer_id} style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              paddingVertical: 18,
+              borderBottomWidth: 1,
+              borderColor: colors.line,
+            }}>
+
+              <View style={{ flex: 1.6, gap: 4 }}>
+                <Text style={{
+                  color: colors.navy,
+                  fontWeight: "700",
+                  fontSize: 15,
+                  lineHeight: 21,
+                }}>
+                  {j.service}
+                </Text>
+
+                <Text style={{
+                  color: colors.muted,
+                  fontSize: 12.5,
+                }}>
+                  {j.ref}
+                </Text>
+              </View>
+
+              <Text style={{
+                flex: 1,
+                color: colors.ink,
+                fontSize: 14,
+              }}>
+                {j.vessel_name || "—"}
+              </Text>
+
+              <Text style={{
+                flex: 1,
+                color: colors.ink,
+                fontSize: 14,
+              }}>
+                {j.port_name}
+              </Text>
+
+              <Text style={{
+                flex: 1,
+                color: colors.ink,
+                fontSize: 14,
+              }}>
+                {formatDate(j.eta_local)}
+              </Text>
+
+              <View style={{ flex: 1 }}>
+                <View style={{
+                  alignSelf: "flex-start",
+                  paddingHorizontal: 12,
+                  paddingVertical: 5,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: statusTint(j),
+                  backgroundColor: colors.surfaceAlt,
+                }}>
+                  <Text style={{
+                    color: statusTint(j),
+                    fontSize: 12,
+                    fontWeight: "700",
+                  }}>
+                    {jobStatus(j)}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ flex: 0.55 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setSelectedJob(j.offer_id)}
+                  style={{
+                    paddingVertical: 11,
+                    paddingHorizontal: 12,
+                    backgroundColor: colors.infoBg,
+                    borderRadius: 8,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={{
+                    color: colors.navy,
+                    fontSize: 14,
+                    fontWeight: "700",
+                  }}>
+                    View
+                  </Text>
+                </Pressable>
+              </View>
+
+            </View>
+
+          ) : (
+            <JobCard
+              key={j.offer_id}
+              job={j}
+              clock={clocks[j.request_id]}
+            />
+          ))}
+
+          {!visible.length ? (
+            <EmptyState
+              title="No enquiries found"
+              text="There are no jobs in this category."
+            />
+          ) : null}
+
+          {wide && selectedJob ? (
+            <View style={{ gap: 10 }}>
+              <Button
+                label="Close details"
+                kind="plain"
+                onPress={() => setSelectedJob(null)}
+              />
+
+              {jobs.filter(j => j.offer_id === selectedJob)
+                .map(j => (
+                  <JobCard
+                    key={j.offer_id}
+                    job={j}
+                    clock={clocks[j.request_id]}
+                  />
+                ))}
+            </View>
+          ) : null}
+
+        </View>
+
+        {/* Contact Support */}
+
+        <View style={{
+          ...panel,
+          flex: wide ? 1 : undefined,
+          width: wide ? undefined : "100%",
+          gap: 18,
+        }}>
+
+          <Text style={{
+            color: colors.navy,
+            fontSize: 24,
+            fontWeight: "800",
+          }}>
+            Contact Support
+          </Text>
+
+          {[
+            {
+              title: "General enquiries",
+              detail: "Contact Navium for enquiry assistance.",
+            },
+            {
+              title: "Portal support",
+              detail: "Get help with your provider account.",
+            },
+            {
+              title: "Inspection support",
+              detail: "Assistance with inspections and reports.",
+            },
+          ].map(item => (
+            <View key={item.title} style={{
+              gap: 6,
+              borderBottomWidth: 1,
+              borderColor: colors.line,
+              paddingBottom: 14,
+            }}>
+
+              <Text style={{
+                color: colors.muted,
+                fontSize: 14,
+              }}>
+                {item.title}
+              </Text>
+
+              <Text style={{
+                color: colors.ink,
+                fontSize: 15,
+                lineHeight: 21,
+              }}>
+                {item.detail}
+              </Text>
+
+            </View>
+          ))}
+
+          <Text style={{
+            color: colors.faint,
+            fontSize: 12,
+          }}>
+            Official support contact details will be added here.
+          </Text>
+
+        </View>
+
+      </View>
+
+      {/* Preserve provider profile and document access */}
+
+      <SectionTitle>Your profile</SectionTitle>
+
+      <Grid min={280}>
+
+        <NavCard
+          icon="☺"
+          title="My profile"
+          detail="Experience, services and ports"
+          onPress={() => router.push("/provider/profile")}
+        />
+
+        <NavCard
+          icon="▤"
+          title="Documents"
+          detail={
+            missingDocs
+              ? `${missingDocs} required documents missing or expired`
+              : "CV and certificates"
+          }
+          onPress={() => router.push("/provider/documents")}
+        />
+
       </Grid>
-      {past.length ? <><SectionTitle>Completed and past offers</SectionTitle><Grid min={320}>{past.map(j => <JobCard key={j.offer_id} job={j} clock={clocks[j.request_id]} />)}</Grid></> : null}
+
     </Screen>
   );
 }

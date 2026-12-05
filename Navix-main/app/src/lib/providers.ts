@@ -21,7 +21,7 @@ type PortJoin = { port_code: string; ports: { name: string; country: string; is_
 export async function loadProvider(id: string): Promise<ProviderBundle> {
   const [p, s, o, pp, d] = await Promise.all([
     supabase.from("providers").select("*").eq("id", id).maybeSingle(),
-    supabase.from("service_types").select("id, name, required_documents, reply_hours, approval_hours, review_hours, active").order("name"),
+    supabase.from("service_types").select("*").order("name"), // * so provider_kind (migration 22) comes when applied
     supabase.from("provider_services").select("service_type_id").eq("provider_id", id),
     fetchAll<PortJoin>((from, to) => supabase.from("provider_ports").select("port_code, ports(name, country, is_major)").eq("provider_id", id).order("port_code").range(from, to)),
     supabase.from("provider_documents").select("*").eq("provider_id", id).order("uploaded_at", { ascending: false }),
